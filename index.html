@@ -8,7 +8,6 @@
 :root{--bg:#f4f4f2;--card:#fff;--tx:#1d1d1b;--mut:#6b6b66;--ac:#d9381e;--bd:#dcdcd6;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111112;--card:#1b1b1d;--tx:#ececea;--mut:#9a9a94;--ac:#ff5a3d;--bd:#2c2c2f}}
-:root[data-theme="dark"]{--bg:#111112;--card:#1b1b1d;--tx:#ececea;--mut:#9a9a94;--ac:#ff5a3d;--bd:#2c2c2f}
 *{box-sizing:border-box}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--tx);font-family:Vazirmatn,Tahoma,system-ui,sans-serif;line-height:1.6}
@@ -21,7 +20,15 @@ button{padding:10px 14px;border:1px solid var(--bd);border-radius:10px;backgroun
 button.p{background:var(--ac);border-color:var(--ac);color:#fff}
 .stage{margin-top:14px;display:none}
 .frame{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
-.frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.frame iframe,#ytw{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ui{position:absolute;inset:0;direction:ltr;z-index:2;-webkit-tap-highlight-color:transparent;user-select:none}
+.cv{position:absolute;inset:0;background:#000;display:none;align-items:center;justify-content:center;color:#fff;font-size:30px;opacity:.9}
+.t2{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:6px;padding:8px 10px;font-size:12px;color:#fff;background:linear-gradient(#0009,transparent);pointer-events:none}
+.t2 .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.8;text-align:center}
+.t2 button{pointer-events:auto;background:none;border:0;color:#fff;padding:0 8px;font-size:20px;line-height:1;display:none;opacity:.8}
+.bar{position:absolute;left:0;right:0;bottom:0;height:24px;touch-action:none;cursor:pointer}
+.trk{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.25)}
+.fill{height:100%;width:0;background:var(--ac)}
 .msg{color:var(--mut);font-size:13px;margin:8px 2px}
 .err{color:var(--ac)}
 .list{margin-top:18px}
@@ -32,7 +39,7 @@ button.p{background:var(--ac);border-color:var(--ac);color:#fff}
 body.focus .top,body.focus .list,body.focus .msg,body.focus .tools{display:none}
 body.focus .wrap{max-width:none;padding:8px}
 body.focus .stage{margin-top:0}
-body.focus .frame{border-radius:0;max-height:calc(100vh - 70px);aspect-ratio:auto;height:calc(100vh - 70px)}
+body.focus .frame{border-radius:0;aspect-ratio:auto;height:calc(100vh - 70px)}
 .fbar{display:none;margin-top:8px}
 body.focus .fbar{display:flex;justify-content:center}
 </style>
@@ -46,11 +53,21 @@ body.focus .fbar{display:flex;justify-content:center}
       <button class="p" id="go">پخش</button>
     </div>
   </div>
-
   <div class="msg" id="msg"></div>
 
   <div class="stage" id="stage">
-    <div class="frame" id="frame"></div>
+    <div class="frame">
+      <div id="ytw"><div id="yt"></div></div>
+      <div class="ui" id="ui">
+        <div class="cv" id="cv">▶</div>
+        <div class="t2">
+          <button id="prev">‹</button>
+          <div class="tt" id="ttl" dir="auto"></div>
+          <button id="next">›</button>
+        </div>
+        <div class="bar" id="bar"><div class="trk"><div class="fill" id="fill"></div></div></div>
+      </div>
+    </div>
     <div class="row tools" style="margin-top:10px">
       <input class="fa" id="name" placeholder="نام برای ذخیره (اختیاری)">
       <button id="save">ذخیره</button>
@@ -59,7 +76,7 @@ body.focus .fbar{display:flex;justify-content:center}
     <div class="fbar"><button id="unfocus">خروج از حالت تمرکز</button></div>
   </div>
 
-  <div class="list" id="listBox">
+  <div class="list">
     <h1 style="font-size:15px">ذخیره‌شده‌ها</h1>
     <div id="list"></div>
   </div>
@@ -69,7 +86,7 @@ body.focus .fbar{display:flex;justify-content:center}
 (function(){
   var KEY='focus_player_saved_v1', LAST='focus_player_last_v1';
   var $=function(i){return document.getElementById(i)};
-  var cur=null;
+  var cur=null, P=null, state=-2, pending=null, apiLoaded=false;
 
   function load(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
   function store(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -92,27 +109,45 @@ body.focus .fbar{display:flex;justify-content:center}
   }
   function keyOf(c){return c.type==='p'?'p:'+c.list:'v:'+c.vid}
 
-  function embed(c){
-    var q='rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&autoplay=1';
-    var base='https://www.youtube-nocookie.com/embed/';
-    if(c.type==='p') return base+(c.vid||'videoseries')+'?list='+c.list+'&'+q;
-    return base+c.vid+'?'+q;
+  window.onYouTubeIframeAPIReady=function(){apiLoaded=true;if(pending){var f=pending;pending=null;f()}};
+  function whenAPI(fn){
+    if(window.YT&&YT.Player){fn();return}
+    pending=fn;
+    if(!document.getElementById('ytapi')){
+      var s=document.createElement('script');s.id='ytapi';s.src='https://www.youtube.com/iframe_api';
+      s.onerror=function(){var m=$('msg');m.className='msg err';m.textContent='بارگذاری یوتیوب ناموفق بود. (VPN را بررسی کن)'};
+      document.head.appendChild(s);
+    }
   }
 
-  function play(c){
-    cur=c;
-    var f=$('frame'); f.innerHTML='';
-    var i=document.createElement('iframe');
-    i.src=embed(c);
-    i.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';
-    i.allowFullscreen=true;
-    i.referrerPolicy='strict-origin-when-cross-origin';
-    f.appendChild(i);
+  function title(){
+    try{var d=P.getVideoData();var t=(d&&d.title)||'';$('ttl').textContent=t;if(cur&&t)cur.title=t;if(cur&&!$('name').value)$('name').placeholder=t||'نام برای ذخیره (اختیاری)'}catch(e){}
+  }
+  function showCover(){$('cv').style.display=(state===1||state===3)?'none':'flex'}
+
+  function play(c,auto){
+    cur=c; state=-2;
     $('stage').style.display='block';
-    $('msg').className='msg';
-    $('msg').textContent=c.type==='p'?'پلی‌لیست در همین صفحه پخش می‌شود. با دکمه‌های خود پلیر می‌توانی بین ویدیوها بروی.':'ویدیو در همین صفحه پخش می‌شود.';
-    var n=$('name'); n.value=c.name||'';
+    $('ytw').innerHTML='<div id="yt"></div>';
+    $('ttl').textContent=''; $('fill').style.width='0';
+    $('prev').style.display=$('next').style.display=(c.type==='p')?'block':'none';
+    $('name').value=c.name||'';
+    $('name').placeholder='نام برای ذخیره (اختیاری)';
+    $('msg').className='msg'; $('msg').textContent='';
+    showCover();
     store(LAST,c);
+    if(P){try{P.destroy()}catch(e){} P=null}
+    whenAPI(function(){
+      var pv={controls:0,rel:0,modestbranding:1,playsinline:1,iv_load_policy:3,disablekb:1,fs:0,autoplay:auto?1:0};
+      if(c.type==='p'){pv.listType='playlist';pv.list=c.list}
+      var o={width:'100%',height:'100%',playerVars:pv,events:{
+        onReady:function(){title()},
+        onStateChange:function(e){state=e.data;title();showCover()},
+        onError:function(){var m=$('msg');m.className='msg err';m.textContent='این ویدیو قابل پخش نیست (ممکن است صاحبش اجازه نداده باشد).'}
+      }};
+      if(c.vid)o.videoId=c.vid;
+      P=new YT.Player('yt',o);
+    });
   }
 
   function render(){
@@ -122,7 +157,7 @@ body.focus .fbar{display:flex;justify-content:center}
       var d=document.createElement('div'); d.className='item';
       var tg=document.createElement('span'); tg.className='tag'; tg.textContent=c.type==='p'?'پلی‌لیست':'ویدیو';
       var t=document.createElement('div'); t.className='t'; t.textContent=c.name||(c.type==='p'?c.list:c.vid);
-      t.onclick=function(){play(c)};
+      t.onclick=function(){play(c,true)};
       var x=document.createElement('button'); x.className='x'; x.textContent='حذف';
       x.onclick=function(){var a=load(KEY,[]);a.splice(idx,1);store(KEY,a);render()};
       d.appendChild(tg);d.appendChild(t);d.appendChild(x);box.appendChild(d);
@@ -132,14 +167,39 @@ body.focus .fbar{display:flex;justify-content:center}
   function go(){
     var c=parse($('url').value);
     if(!c){var m=$('msg');m.className='msg err';m.textContent='لینک معتبر یوتیوب نیست.';return}
-    play(c);
+    play(c,true);
   }
 
   $('go').onclick=go;
   $('url').addEventListener('keydown',function(e){if(e.key==='Enter')go()});
+
+  $('ui').addEventListener('click',function(){
+    if(!P||!P.getPlayerState)return;
+    if(state===1||state===3)P.pauseVideo();else P.playVideo();
+  });
+  $('prev').onclick=function(e){e.stopPropagation();if(P)P.previousVideo()};
+  $('next').onclick=function(e){e.stopPropagation();if(P)P.nextVideo()};
+
+  var bar=$('bar'), drag=false;
+  function seek(e){
+    if(!P||!P.getDuration)return;
+    var r=bar.getBoundingClientRect(), f=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)), d=P.getDuration();
+    if(d>0){P.seekTo(f*d,true);$('fill').style.width=(f*100)+'%'}
+  }
+  bar.addEventListener('click',function(e){e.stopPropagation()});
+  bar.addEventListener('pointerdown',function(e){e.stopPropagation();drag=true;try{bar.setPointerCapture(e.pointerId)}catch(x){}seek(e)});
+  bar.addEventListener('pointermove',function(e){if(drag)seek(e)});
+  bar.addEventListener('pointerup',function(){drag=false});
+  bar.addEventListener('pointercancel',function(){drag=false});
+
+  setInterval(function(){
+    if(!P||!P.getDuration||drag)return;
+    try{var d=P.getDuration(),t=P.getCurrentTime();if(d>0)$('fill').style.width=(t/d*100)+'%'}catch(e){}
+  },400);
+
   $('save').onclick=function(){
     if(!cur) return;
-    var a=load(KEY,[]), k=keyOf(cur), nm=$('name').value.trim();
+    var a=load(KEY,[]), k=keyOf(cur), nm=$('name').value.trim()||cur.title||'';
     var item={type:cur.type,vid:cur.vid,list:cur.list,name:nm};
     var found=false;
     a=a.map(function(x){if(keyOf(x)===k){found=true;return item}return x});
@@ -152,11 +212,7 @@ body.focus .fbar{display:flex;justify-content:center}
 
   render();
   var last=load(LAST,null);
-  if(last&&(last.vid||last.list)){cur=last;$('stage').style.display='block';
-    $('frame').innerHTML='';play(last);
-    // do not autoplay on reopen: reload without autoplay
-    var fr=$('frame').querySelector('iframe'); if(fr) fr.src=fr.src.replace('autoplay=1','autoplay=0');
-  }
+  if(last&&(last.vid||last.list)) play(last,false);
 })();
 </script>
 </body>
