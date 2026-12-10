@@ -27,8 +27,8 @@ button.p{background:var(--ac);border-color:var(--ac);color:#fff}
 .frame{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
 .frame:-webkit-full-screen{border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
 .frame:fullscreen{border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
-#ytw{position:absolute;left:0;right:0;top:-110px;bottom:-110px}
-#ytw iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#ytw{position:absolute;left:0;right:0;top:-150px;bottom:-150px}
+#ytw iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
 .ui{position:absolute;inset:0;direction:ltr;z-index:2;-webkit-tap-highlight-color:transparent;user-select:none}
 .cv{position:absolute;inset:0;background:#000;display:none;align-items:center;justify-content:center}
 .big{width:80px;height:80px;border:0;border-radius:0;background:none;color:#fff;padding:0;line-height:0;filter:drop-shadow(0 1px 6px rgba(0,0,0,.6));-webkit-tap-highlight-color:transparent}
@@ -40,7 +40,7 @@ button.p{background:var(--ac);border-color:var(--ac);color:#fff}
 .opt{background:none;border:0;padding:6px 2px;margin:-6px 0;color:#fff;font:inherit;font-size:12px;line-height:1.6;display:flex;align-items:center;gap:3px;pointer-events:none;cursor:pointer;white-space:nowrap}
 .show .opt{pointer-events:auto}
 .ui{touch-action:manipulation}
-.frame.fsx #ytw{top:0;bottom:0}
+.big,.big:hover,.big:focus,.big:active{outline:none;background:none;border:0;box-shadow:none;transform:none;-webkit-appearance:none;appearance:none}
 .skf{position:absolute;top:0;bottom:0;width:36%;display:none;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-size:13px;background:rgba(255,255,255,.22);pointer-events:none;left:0;border-radius:0 100% 100% 0/0 50% 50% 0}
 .skf.r{left:auto;right:0;border-radius:100% 0 0 100%/50% 0 0 50%}
 .skf .ic{font-size:20px;letter-spacing:-2px;margin-bottom:2px}
@@ -204,7 +204,12 @@ body.focus .fbar{display:flex;justify-content:center}
   // ---- player ----
   function playing(){return state===1||state===3}
   function showCtl(){$('ui').classList.add('show');clearTimeout(hideT);if(playing()&&!menuOpen)hideT=setTimeout(function(){$('ui').classList.remove('show');closeMenu()},3000)}
-  function showCover(){$('cv').style.display=playing()?'none':'flex';$('cv').style.background=state===2?'transparent':'#000';$('pp').textContent=playing()?'❚❚':'▶';showCtl()}
+  var cvT;
+  function showCover(){
+    clearTimeout(cvT);
+    if(playing()){$('cv').style.display='none'}
+    else{cvT=setTimeout(function(){if(playing())return;$('cv').style.display='flex';$('cv').style.background=state===2?'transparent':'#000'},220)}
+    $('pp').textContent=playing()?'❚❚':'▶';showCtl()}
   function fmt(t){t=Math.floor(t||0);var m=Math.floor(t/60),s=t%60;return m+':'+(s<10?'0':'')+s}
 
   function title(){
@@ -452,6 +457,21 @@ body.focus .fbar{display:flex;justify-content:center}
   $('pp').onclick=function(){if(!P)return;var st=P.getPlayerState();if(st===1||st===3)P.pauseVideo();else doPlay()};
   $('prev').onclick=function(){if(P)P.previousVideo()};
   $('next').onclick=function(){if(P)P.nextVideo()};
+  var YC=150;
+  function layoutYt(){
+    var f=$('frame'),w=$('ytw'),W=f.clientWidth,H=f.clientHeight;
+    if(!W||!H)return;
+    var vw=Math.min(W,H*16/9),vh=vw*9/16;
+    w.style.right='auto';w.style.bottom='auto';
+    w.style.left=((W-vw)/2)+'px';w.style.width=vw+'px';
+    w.style.top=(((H-vh)/2)-YC)+'px';w.style.height=(vh+2*YC)+'px';
+    w.style.clipPath='inset('+YC+'px 0 '+YC+'px 0)';
+    w.style.webkitClipPath=w.style.clipPath;
+  }
+  try{new ResizeObserver(layoutYt).observe($('frame'))}catch(e){}
+  window.addEventListener('resize',function(){layoutYt();setTimeout(layoutYt,250)});
+  window.addEventListener('orientationchange',function(){setTimeout(layoutYt,300)});
+  layoutYt();
   function fsEl(){return document.fullscreenElement||document.webkitFullscreenElement}
   $('fs').onclick=function(){
     var f=$('frame');
@@ -464,7 +484,7 @@ body.focus .fbar{display:flex;justify-content:center}
       if(p&&p.then)p.then(lock,function(){document.body.classList.toggle('focus')});else lock();
     }catch(e){document.body.classList.toggle('focus')}
   };
-  function onFs(){$('frame').classList.toggle('fsx',!!fsEl());if(!fsEl()){try{screen.orientation.unlock()}catch(e){}}showCtl()}
+  function onFs(){layoutYt();setTimeout(layoutYt,300);if(!fsEl()){try{screen.orientation.unlock()}catch(e){}}showCtl()}
   document.addEventListener('fullscreenchange',onFs);
   document.addEventListener('webkitfullscreenchange',onFs);
 
